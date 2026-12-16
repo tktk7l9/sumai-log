@@ -11,6 +11,7 @@ import { Fab } from '../components/Fab'
 import { FormDrawer } from '../components/FormDrawer'
 import { usePendingDeletes } from '../components/undoableDelete'
 import { PageShell } from '../components/PageShell'
+import { QuickVideoAdd } from '../components/videos/QuickVideoAdd'
 import { VideoCard } from '../components/videos/VideoCard'
 import { VideoForm } from '../components/videos/VideoForm'
 import { VisitCard } from '../components/visits/VisitCard'
@@ -26,10 +27,12 @@ import { listVideos, videoFormOptions } from '../server/videos'
 import { listVisits, visitFormOptions } from '../server/visits'
 
 const search = z.object({
-  tab: z.enum(['visits', 'videos']).default('visits'),
+  // An off-schema value (a hand-edited or old bookmarked URL) falls back like the keys below,
+  // instead of the error screen
+  tab: z.enum(['visits', 'videos']).default('visits').catch('visits'),
   // When arriving from an event through "記録を書く" (Write a record): open the form with that
   // event as the initial values
-  fromEvent: z.string().regex(UUID_SHAPE).optional(),
+  fromEvent: z.string().regex(UUID_SHAPE).optional().catch(undefined),
   // When arriving from the videos tab through "メモを書く" (Write a memo): the YouTube id of
   // the channel video; the memo form opens filled in from it
   video: z
@@ -61,13 +64,22 @@ function MemoSearch({ q, onChange }: { q: string | undefined; onChange: (q: stri
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
 
+  // What this box last wrote to `?q=`: its own value coming back must not replace what was
+  // typed in the meantime (same as the title search of /works)
+  const sentRef = useRef(q ?? '')
+
   useEffect(() => {
+    if ((q ?? '') === sentRef.current) return
+    sentRef.current = q ?? ''
     setInput(q ?? '')
   }, [q])
 
   useEffect(() => {
     if (debounced !== input) return
-    if (debounced.trim() !== (qRef.current ?? '')) onChangeRef.current(debounced.trim())
+    const next = debounced.trim()
+    if (next === (qRef.current ?? '')) return
+    sentRef.current = next
+    onChangeRef.current(next)
   }, [debounced])
 
   return (
@@ -133,6 +145,11 @@ function Page() {
   const router = useRouter()
   const [opened, setOpened] = useState(fromEvent !== undefined)
   const [videoFormOpened, setVideoFormOpened] = useState(fromVideo !== undefined)
+  // `?video=` can also arrive while this page is open (the quick add hands over a video whose
+  // title it could not read): the form opens then too, not only on the first render
+  useEffect(() => {
+    if (fromVideo !== undefined) setVideoFormOpened(true)
+  }, [fromVideo])
   const fromEventRow = fromEvent
     ? (options.events.find((e) => e.id === fromEvent) ?? loadedFromEventRow)
     : undefined
@@ -188,11 +205,13 @@ function Page() {
             { value: 'videos', label: `動画 ${videos.length}` },
           ]}
         />
+        {/* The quick way first; the add button at the bottom right opens the full form */}
+        {tab === 'videos' ? <QuickVideoAdd /> : null}
         {tab === 'videos' ? (
           videos.length === 0 ? (
             <EmptyState
               title="観た動画のメモを残しましょう"
-              description="右下の追加から書けます。"
+              description="YouTube でリンクをコピーして、上のボタンを押すと保存できます。右下の追加からも書けます。"
             />
           ) : (
             <Stack gap="sm">

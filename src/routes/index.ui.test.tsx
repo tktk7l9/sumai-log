@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { ROADMAP_STAGE_IDS } from '../lib/roadmap'
 import { listHomeEvents } from '../server/events'
 import { recentFeed } from '../server/feed'
 import { pickGlossaryTerm } from '../server/glossary'
@@ -8,6 +9,7 @@ import { listVendorNews } from '../server/news'
 import { getRoadmap, saveRoadmap } from '../server/roadmap'
 import { getMembers } from '../server/settings'
 import { listHomeTodos } from '../server/todos'
+import { addVideoFromLink } from '../server/videos'
 import { MEMBERS, event, mockOf, news, stub } from '../../test/ui/fixtures'
 import { renderRoute } from '../../test/ui/render'
 
@@ -45,7 +47,13 @@ describe('home route', () => {
       reading: 'ユーエーち',
       summary: '断熱性能の指標',
     })
-    stub(getRoadmap, { roadmap: { version: 1, stage: 'vendor' } })
+    stub(getRoadmap, {
+      roadmap: { version: 1, stage: 'vendor' },
+      relatedTerms: {
+        ...Object.fromEntries(ROADMAP_STAGE_IDS.map((id) => [id, []])),
+        contract: [{ id: 'sample-term', term: 'テスト用語' }],
+      },
+    })
     stub(listHomeTodos, { todos: [], todayKey: '2026-10-01' })
   })
 
@@ -107,9 +115,11 @@ describe('home route', () => {
       within(dialog).getByText('金額・工期・支払いの約束', { exact: false }),
     ).toBeInTheDocument()
     expect(within(dialog).getByText('この段階でやること')).toBeInTheDocument()
-    expect(within(dialog).getByRole('link', { name: '重要事項説明・手付金' })).toHaveAttribute(
+    // The names of the glossary terms come with the roadmap (the page does not hold the glossary)
+    expect(within(dialog).getByText('用語集で読む')).toBeInTheDocument()
+    expect(within(dialog).getByRole('link', { name: 'テスト用語' })).toHaveAttribute(
       'href',
-      '/glossary/important-matters',
+      '/glossary/sample-term',
     )
     await user.click(within(dialog).getByRole('button', { name: 'ここを現在地にする' }))
     expect(mockOf(saveRoadmap)).toHaveBeenCalledWith({ data: { stage: 'contract' } })
@@ -126,6 +136,8 @@ describe('home route', () => {
     expect(
       within(dialog).queryByRole('button', { name: 'ここを現在地にする' }),
     ).not.toBeInTheDocument()
+    // A stage without related terms shows no empty 「用語集で読む」 heading
+    expect(within(dialog).queryByText('用語集で読む')).not.toBeInTheDocument()
   })
 
   it('moves the current stage from 現在地を変更', async () => {
@@ -217,5 +229,27 @@ describe('home route', () => {
     expect(screen.queryByRole('link', { name: 'すべて見る' })).not.toBeInTheDocument()
     const newsSection = screen.getByRole('heading', { name: 'お知らせ' }).parentElement!
     expect(within(newsSection).getByText('お知らせはありません')).toBeInTheDocument()
+  })
+
+  it('adds the video whose link was copied with one press, at the top of the page', async () => {
+    stub(addVideoFromLink, {
+      status: 'saved',
+      id: '00000000-0000-4000-8000-000000000007',
+      title: '平屋のルームツアー',
+      markedWatched: false,
+    })
+    const { user } = await renderRoute('/')
+    const add = await screen.findByRole('button', { name: 'コピーしたリンクから動画を追加' })
+    // Above the roadmap: reachable without scrolling
+    const roadmap = screen.getByRole('heading', { name: '家づくりのロードマップ' })
+    expect(add.compareDocumentPosition(roadmap) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await navigator.clipboard.writeText('https://youtu.be/dQw4w9WgXcQ?si=abcDEF123')
+    const loads = mockOf(recentFeed).mock.calls.length
+
+    await user.click(add)
+
+    expect(await screen.findByText('保存しました：平屋のルームツアー')).toBeInTheDocument()
+    // 「最近の更新」 at the bottom of the page shows the new memo
+    expect(mockOf(recentFeed).mock.calls.length).toBeGreaterThan(loads)
   })
 })

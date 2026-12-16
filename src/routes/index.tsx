@@ -10,6 +10,7 @@ import { HomeTodos } from '../components/home/HomeTodos'
 import { PendingVisits } from '../components/home/PendingVisits'
 import { RecentFeed } from '../components/home/RecentFeed'
 import { usePendingDeletes } from '../components/undoableDelete'
+import { QuickVideoAdd } from '../components/videos/QuickVideoAdd'
 import { dateKey } from '../lib/calendar'
 import { hidePendingOnHome } from '../lib/deferredDelete'
 import { listHomeEvents } from '../server/events'
@@ -32,7 +33,7 @@ export const Route = createFileRoute('/')({
   loader: async () => {
     // The events for the agenda (upcoming events) are returned together by listHomeEvents as
     // agenda/agendaFrom/agendaTo (the same 90 day to 365 day range is not queried twice)
-    const [home, feed, { members }, { news }, glossaryPick, { roadmap }, homeTodos] =
+    const [home, feed, { members }, { news }, glossaryPick, roadmapData, homeTodos] =
       await Promise.all([
         listHomeEvents(),
         recentFeed(),
@@ -42,7 +43,16 @@ export const Route = createFileRoute('/')({
         getRoadmap(),
         listHomeTodos(),
       ])
-    return { ...home, feed, members, news, glossaryPick, roadmap, homeTodos }
+    return {
+      ...home,
+      feed,
+      members,
+      news,
+      glossaryPick,
+      roadmap: roadmapData.roadmap,
+      roadmapTerms: roadmapData.relatedTerms,
+      homeTodos,
+    }
   },
 })
 
@@ -61,6 +71,7 @@ function Home() {
     glossaryPick,
     nowIso,
     roadmap,
+    roadmapTerms,
     homeTodos,
   } = hidePendingOnHome(Route.useLoaderData(), pendingDeletes)
   return (
@@ -72,9 +83,12 @@ function Home() {
       <VisuallyHidden>
         <Title order={1}>住まいログ</Title>
       </VisuallyHidden>
+      {/* What the app is opened for on most evenings: adding the video that was just watched.
+          One row, so the roadmap below stays on the first screen (SHIG 20, measured 2026-11-13) */}
+      <QuickVideoAdd />
       {/* Where the two of them are in building the house, above the events, so that the big
           picture comes before the dates (owner's request, 2026-10-11) */}
-      <HomeRoadmap roadmap={roadmap} />
+      <HomeRoadmap roadmap={roadmap} relatedTerms={roadmapTerms} />
       {/* "Now" uses the value decided by the server (listHomeEvents). Finished events and vendor
           news whose dates have passed are dimmed (owner's request, 2026-09-21) */}
       <HomeAgenda events={agenda} rangeStart={agendaFrom} rangeEnd={agendaTo} nowIso={nowIso} />
