@@ -9,7 +9,7 @@ import { bindings, defineConfig, triggers } from 'cf/config'
  * The Vite plugin and `cf deploy` no longer read it, so keep the bindings and vars in both
  * files in sync. Secrets (`wrangler secret put`) stay on the Worker and are not listed here.
  */
-export default defineConfig({
+export default defineConfig(({ isPreview }) => ({
   worker: {
     name: 'sumai-log',
     compatibilityDate: '2026-08-22',
@@ -20,11 +20,15 @@ export default defineConfig({
       enabled: true,
     },
     domains: ['sumai-log.app'],
-    triggers: [
-      triggers.scheduled({
-        schedule: '0 21 * * *',
-      }),
-    ],
+    // Previews built from Build Output cannot carry triggers (`cf previews deploy` rejects them),
+    // and the daily cron should only run on production anyway.
+    triggers: isPreview
+      ? undefined
+      : [
+          triggers.scheduled({
+            schedule: '0 21 * * *',
+          }),
+        ],
     env: {
       ENVIRONMENT: bindings.text('production'),
       ACCESS_TEAM_DOMAIN: bindings.text('https://odd-bush-1f0d.cloudflareaccess.com'),
@@ -40,4 +44,4 @@ export default defineConfig({
       }),
     },
   },
-})
+}))
