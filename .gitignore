@@ -32,3 +32,6 @@ seed.local/out/
 
 # Screenshot output of Playwright MCP
 .playwright-mcp/
+
+!.env.example
+.cloudflare/

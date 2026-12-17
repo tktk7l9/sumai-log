@@ -180,7 +180,7 @@ npm run db:migrate:remote                   # drizzle/migrations の全件を本
 （重複作成しない）。
 
 スキーマを変更したとき（`npm run db:generate` で新しいマイグレーションを生成したとき）は、
-main へのデプロイ（Workers Builds。§8）が `wrangler deploy` の前に
+main へのデプロイ（Workers Builds。§8）が `cf deploy` の前に
 `wrangler d1 migrations apply sumai-log --remote` を実行して本番 D1 に当てる（2026-10-13 から。
 それまでは手動の `npm run db:migrate:remote` だった）。手元から `npm run deploy` したときは
 自動では当たらないので、先に `npm run db:migrate:remote` を打つ。
@@ -441,9 +441,11 @@ Workers & Pages → `sumai-log` → Settings → Build → Connect to GitHub:
 
 - Repository: `tktk7l9/sumai-log` ／ Branch: `main`
 - Build command: `npm run build`
-- Deploy command: `npx wrangler d1 migrations apply sumai-log --remote && npx wrangler deploy`
+- Deploy command: `npx wrangler d1 migrations apply sumai-log --remote && npx cf deploy --prebuilt`
   （未適用のマイグレーションを本番 D1 に当ててからデプロイする。当て損なうとデプロイも
   止まるので、本番だけスキーマが古いまま新しいコードが動くことはない）
+- Non-production branch deploy command: `npx cf previews deploy`（**ここに `cf deploy` を入れない**。
+  PR ごとに本番へ出てしまう。マイグレーションも当てない）
 
 接続後、空コミットを `main` に push して自動デプロイが動くことを確認する:
 
