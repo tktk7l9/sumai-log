@@ -20,7 +20,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check:pii": "node scripts/check-pii.mjs",
-    "deploy": "npm run build && wrangler deploy",
+    "deploy": "cf deploy",
     "cf-typegen": "wrangler types",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply sumai-log --local",
@@ -56,7 +56,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.67.0",
+    "@cloudflare/vite-plugin": "^2.0.0",
     "@cloudflare/vitest-plugin": "^1.6.0",
     "@tanstack/router-cli": "^1.167.46",
     "@testing-library/dom": "^10.4.2",
@@ -70,6 +70,7 @@
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.2.1",
     "@vitest/coverage-v8": "^5.1.0",
+    "cf": "^1.1.0",
     "drizzle-kit": "^0.31.11",
     "jsdom": "^31.3.0",
     "postcss": "^8.5.30",
