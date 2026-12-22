@@ -25,6 +25,8 @@
   // configured to cover both hostnames).
   "routes": [{ "pattern": "sumai-log.app", "custom_domain": true }],
   "workers_dev": true, // Explicit because writing routes makes the default false (keeps both hosts)
+  // No preview hostnames. Cloudflare Access does not cover them (see cloudflare.config.ts)
+  "preview_urls": false,
 
   // Fetch vendor news every morning at 6:00 (JST) (design.md §1).
   "triggers": { "crons": ["0 21 * * *"] },

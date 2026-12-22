@@ -48,6 +48,10 @@ export default defineConfig(({ isPreview, mode }) => ({
     compatibilityFlags: ['nodejs_compat'],
     entrypoint: './src/server.ts',
     workersDev: true,
+    // No preview hostnames (`<version>-sumai-log.<subdomain>.workers.dev`, and one per branch from
+    // `cf previews deploy`): Cloudflare Access covers the production hostnames only, and a preview uses the production
+    // D1 and R2. The app still answers 403 without a valid Access JWT; this removes the second door.
+    previewUrls: false,
     observability: {
       enabled: true,
     },
