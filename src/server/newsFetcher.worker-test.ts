@@ -168,7 +168,7 @@ describe('fetchVendorNews', () => {
       vendor,
       fakeFetch(() => new Response('', { status: 503 })),
     )
-    expect(result).toEqual({ added: 0, error: 'HTTP 503' })
+    expect(result).toEqual({ added: 0, error: 'HTTP 503', retryable: true })
 
     const [after] = await db.select().from(vendors).where(eq(vendors.id, vendorId))
     expect(after.newsFetchError).toBe('HTTP 503')
@@ -196,6 +196,7 @@ describe('fetchVendorNews', () => {
     const result = await fetchVendorNews(db, vendor, timeoutFetch)
     expect(result.added).toBe(0)
     expect(result.error).toContain('timeout')
+    expect(result.retryable).toBe(true)
   })
 
   it('over 1MB records an error (aborts without reading the whole body)', async () => {
@@ -218,6 +219,7 @@ describe('fetchVendorNews', () => {
     )
     expect(result.added).toBe(0)
     expect(result.error).toMatch(/1MB/)
+    expect(result.retryable).toBeUndefined()
   })
 
   it('returns the added count without losing it even if markNewsFetched throws after insertNewsIfNew succeeded', async () => {
@@ -537,6 +539,7 @@ describe('fetchAllVendorNews', () => {
       vendorName: '失敗業者',
       added: 0,
       error: 'HTTP 500',
+      retryable: true,
     })
     expect(byVendor.get(okId)).toEqual({
       vendorId: okId,
@@ -544,6 +547,25 @@ describe('fetchAllVendorNews', () => {
       added: 2,
       error: null,
     })
+  })
+
+  it('with `only`, fetches just those vendors', async () => {
+    await makeVendor('対象外業者', { newsUrl: 'https://a.example.com/feed/', newsSource: 'rss' })
+    const id = await makeVendor('対象業者', {
+      newsUrl: 'https://b.example.com/feed/',
+      newsSource: 'rss',
+    })
+    const urls: string[] = []
+    const fetchImpl = fakeFetch((url) => {
+      urls.push(url)
+      return new Response('', { status: 404 })
+    })
+
+    const results = await fetchAllVendorNews(db, fetchImpl, new Set([id]))
+
+    // A 404 would be the same a few minutes later, so it is not marked for another try
+    expect(results).toEqual([{ vendorId: id, vendorName: '対象業者', added: 0, error: 'HTTP 404' }])
+    expect(urls).toEqual(['https://b.example.com/feed/'])
   })
 
   it('vendors without newsUrl are excluded (listNewsSources already filters them)', async () => {

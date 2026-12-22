@@ -136,7 +136,9 @@ describe('refreshChannelVideos', () => {
 
     const result = await refreshChannelVideos(db, 'k', fetchImpl)
 
-    expect(result.channels).toEqual([{ channel: '甲工務店', added: 3, updated: 1, error: null }])
+    expect(result.channels).toEqual([
+      { channelId: CH, channel: '甲工務店', added: 3, updated: 1, error: null },
+    ])
     expect(await listed()).toEqual([
       ['new2aaaaaaa', 'video', '新しい2', 754, 5],
       ['shortaaaaaa', 'short', 'ショート', 30, null],
@@ -167,7 +169,9 @@ describe('refreshChannelVideos', () => {
 
     const result = await refreshChannelVideos(db, 'k', fetchImpl)
 
-    expect(result.channels).toEqual([{ channel: '甲工務店', added: 101, updated: 0, error: null }])
+    expect(result.channels).toEqual([
+      { channelId: CH, channel: '甲工務店', added: 101, updated: 0, error: null },
+    ])
     const rows = await db.select().from(channelVideos).orderBy(asc(channelVideos.sortOrder))
     expect(rows).toHaveLength(102)
     // The newest of all on top, the row that was there before at the bottom
@@ -178,7 +182,9 @@ describe('refreshChannelVideos', () => {
 
     // The next morning all 101 are existing rows: the lookup must not fail either
     const again = await refreshChannelVideos(db, 'k', fetchImpl)
-    expect(again.channels).toEqual([{ channel: '甲工務店', added: 0, updated: 0, error: null }])
+    expect(again.channels).toEqual([
+      { channelId: CH, channel: '甲工務店', added: 0, updated: 0, error: null },
+    ])
   })
 
   it('writes only the rows that changed, in a few round trips to D1', async () => {
@@ -194,7 +200,9 @@ describe('refreshChannelVideos', () => {
     // Nothing changed at YouTube: the channels, two lookups (101 ids) and the works. No write
     const unchanged = countingDb()
     const same = await refreshChannelVideos(unchanged.db, 'k', fakeYoutube(lists).fetchImpl)
-    expect(same.channels).toEqual([{ channel: '甲工務店', added: 0, updated: 0, error: null }])
+    expect(same.channels).toEqual([
+      { channelId: CH, channel: '甲工務店', added: 0, updated: 0, error: null },
+    ])
     expect(unchanged.roundTrips()).toBe(4)
     const touched = () =>
       db
@@ -213,7 +221,9 @@ describe('refreshChannelVideos', () => {
     )
     const changed = countingDb()
     const next = await refreshChannelVideos(changed.db, 'k', fakeYoutube(moved).fetchImpl)
-    expect(next.channels).toEqual([{ channel: '甲工務店', added: 0, updated: 101, error: null }])
+    expect(next.channels).toEqual([
+      { channelId: CH, channel: '甲工務店', added: 0, updated: 101, error: null },
+    ])
     expect(changed.roundTrips()).toBe(7)
     expect(await touched()).toHaveLength(101)
   })
@@ -265,9 +275,22 @@ describe('refreshChannelVideos', () => {
     const result = await refreshChannelVideos(db, 'k', fetchImpl)
 
     expect(result.channels).toEqual([
-      { channel: '甲工務店', added: 0, updated: 0, error: 'YouTube API 403' },
+      { channelId: CH, channel: '甲工務店', added: 0, updated: 0, error: 'YouTube API 403' },
     ])
     expect(await listed()).toHaveLength(1)
+  })
+
+  it('marks a failure that may pass, and reads only the channels asked for', async () => {
+    await seedChannel()
+    const { fetchImpl, calls } = fakeYoutube({ [`UULF${TAIL}`]: 503 })
+
+    const { channels } = await refreshChannelVideos(db, 'k', fetchImpl)
+    expect(channels).toMatchObject([{ error: 'YouTube API 503', retryable: true }])
+
+    calls.length = 0
+    const none = await refreshChannelVideos(db, 'k', fetchImpl, new Set(['UCother']))
+    expect(none.channels).toEqual([])
+    expect(calls).toEqual([])
   })
 
   it('does nothing without channels', async () => {

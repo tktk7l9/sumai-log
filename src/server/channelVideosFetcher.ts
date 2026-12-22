@@ -29,23 +29,35 @@ import {
   type PlaylistVideo,
   type VideoDetails,
 } from '../lib/channelVideos/youtubeApi'
+import { isTransientStatus } from '../lib/retry'
 
 const FETCH_TIMEOUT_MS = 10_000
 
 export type ChannelRefreshResult = {
+  channelId: string
   channel: string
   added: number
   updated: number
   /** null when every call succeeded */
   error: string | null
+  /** The failure may pass by itself: the daily job reads this channel once more */
+  retryable?: true
+}
+
+/** The API answered with an error. The URL carries the key, so only the status is in the message */
+class YouTubeApiError extends Error {
+  readonly status: number
+  constructor(status: number) {
+    super(`YouTube API ${status}`)
+    this.status = status
+  }
 }
 
 async function getJson(url: string, fetchImpl: typeof fetch): Promise<unknown> {
   const res = await fetchImpl(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
   // A channel without live streams (or shorts) has no such playlist
   if (res.status === 404) return null
-  // The URL carries the key, so only the status goes into the message
-  if (!res.ok) throw new Error(`YouTube API ${res.status}`)
+  if (!res.ok) throw new YouTubeApiError(res.status)
   return res.json()
 }
 
@@ -217,14 +229,16 @@ export async function linkWorksByName(db: Db): Promise<number> {
 
 /**
  * Refreshes every channel. One channel failing (quota, network) does not stop the others; the
- * error is returned for the log line.
+ * error is returned for the log line. With `only`, just the channels with those ids (the second
+ * try of the daily job).
  */
 export async function refreshChannelVideos(
   db: Db,
   apiKey: string,
   fetchImpl: typeof fetch = fetch,
+  only?: ReadonlySet<string>,
 ): Promise<{ channels: ChannelRefreshResult[]; linked: number }> {
-  const channels = await db
+  const known = await db
     .select({
       channelId: channelVideos.channelId,
       channel: sql<string>`min(${channelVideos.channel})`,
@@ -232,6 +246,7 @@ export async function refreshChannelVideos(
     })
     .from(channelVideos)
     .groupBy(channelVideos.channelId)
+  const channels = known.filter((c) => !only || only.has(c.channelId))
   const results: ChannelRefreshResult[] = []
   for (const channel of channels) {
     try {
@@ -240,13 +255,22 @@ export async function refreshChannelVideos(
         channel,
         await fetchChannel(channel.channelId, apiKey, fetchImpl),
       )
-      results.push({ channel: channel.channel, ...counts, error: null })
-    } catch (e) {
       results.push({
+        channelId: channel.channelId,
+        channel: channel.channel,
+        ...counts,
+        error: null,
+      })
+    } catch (e) {
+      // A refusal such as 403 (quota) stays until tomorrow; timeouts and D1 hiccups may pass
+      const permanent = e instanceof YouTubeApiError && !isTransientStatus(e.status)
+      results.push({
+        channelId: channel.channelId,
         channel: channel.channel,
         added: 0,
         updated: 0,
         error: e instanceof Error ? e.message : String(e),
+        ...(permanent ? {} : { retryable: true }),
       })
     }
   }

@@ -14,6 +14,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-23',
+    title: '朝の自動取得のやり直し',
+    items: [
+      '朝 6 時の業者のお知らせと動画の取得で、相手のサイトが一時的に落ちていて失敗したときは、5 分後にもう一度取りに行く（これまでは翌朝まで古いままだった）',
+    ],
+  },
+  {
     date: '2026-11-13',
     title: 'コピーしたリンクから、1 回押すだけで動画を追加',
     items: [

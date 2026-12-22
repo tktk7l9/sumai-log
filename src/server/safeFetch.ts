@@ -24,7 +24,10 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
  */
 const ERROR_MESSAGE_MAX = 200
 
-export type GuardedFetchOutcome = { response: Response; finalUrl: string } | { error: string }
+export type GuardedFetchOutcome =
+  | { response: Response; finalUrl: string }
+  /** `transient`: the fetch itself failed (timeout, connection), so another try may succeed */
+  | { error: string; transient?: true }
 
 export type FetchWithGuardedRedirectsOptions = {
   /** Timeout per hop (milliseconds). A new AbortSignal.timeout is created for each hop */
@@ -68,7 +71,7 @@ export async function fetchWithGuardedRedirects(
         redirect: 'manual',
       })
     } catch (e) {
-      return { error: errorMessage(e) }
+      return { error: errorMessage(e), transient: true }
     }
 
     if (!REDIRECT_STATUSES.has(response.status)) {

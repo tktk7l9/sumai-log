@@ -16,6 +16,7 @@ import { newestCandidates } from '../lib/news/limit'
 import { parseRss, type NewsCandidate } from '../lib/news/rss'
 import { truncate } from '../lib/news/text'
 import { isAllowedNewsUrl } from '../lib/news/url'
+import { isTransientStatus } from '../lib/retry'
 import { insertNewsIfNew, listNewsSources, markNewsFetched, type NewNews } from './repository/news'
 import { fetchWithGuardedRedirects } from './safeFetch'
 
@@ -40,7 +41,9 @@ const NOTHING_READ_ERROR =
  * at all). */
 const ERROR_MESSAGE_MAX = 200
 
-type FetchOutcome = { candidates: NewsCandidate[] } | { error: string }
+/** `retryable`: the cause may pass by itself (see retry.ts), so dailyJob.ts tries once more */
+type Failure = { error: string; retryable?: true }
+type FetchOutcome = { candidates: NewsCandidate[] } | Failure
 
 /**
  * Reads the response body as raw bytes. When `content-length` exists, reject with it first
@@ -123,16 +126,22 @@ async function fetchCandidates(
     fetchImpl,
     redirectBlockedError: REDIRECT_BLOCKED_ERROR,
   })
-  if ('error' in redirectOutcome) return { error: redirectOutcome.error }
+  if ('error' in redirectOutcome) {
+    const { error, transient } = redirectOutcome
+    return transient ? { error, retryable: true } : { error }
+  }
   const { response, finalUrl } = redirectOutcome
 
-  if (!response.ok) return { error: `HTTP ${response.status}` }
+  if (!response.ok) {
+    const error = `HTTP ${response.status}`
+    return isTransientStatus(response.status) ? { error, retryable: true } : { error }
+  }
 
   let bytes: Uint8Array | { error: string }
   try {
     bytes = await readCappedBytes(response)
   } catch (e) {
-    return { error: errorMessage(e) }
+    return { error: errorMessage(e), retryable: true }
   }
   if (!(bytes instanceof Uint8Array)) return bytes
 
@@ -159,12 +168,12 @@ export async function fetchVendorNews(
   db: Db,
   vendor: NewsSourceVendor,
   fetchImpl: typeof fetch = fetch,
-): Promise<{ added: number; error: string | null }> {
+): Promise<{ added: number; error: string | null; retryable?: true }> {
   const outcome = await fetchCandidates(vendor, fetchImpl)
   if ('error' in outcome) {
     await markNewsFetched(db, vendor.id, outcome.error)
     console.log(`news: ${vendor.id} added=0 error=${outcome.error}`)
-    return { added: 0, error: outcome.error }
+    return { added: 0, ...outcome }
   }
 
   let added: number
@@ -191,7 +200,7 @@ export async function fetchVendorNews(
     // log below.
     await markNewsFetched(db, vendor.id, message).catch(() => {})
     console.log(`news: ${vendor.id} added=0 error=${message}`)
-    return { added: 0, error: message }
+    return { added: 0, error: message, retryable: true }
   }
 
   // By this point the insert (insertNewsIfNew) itself has succeeded. added is returned
@@ -204,7 +213,7 @@ export async function fetchVendorNews(
     const message = errorMessage(e)
     await markNewsFetched(db, vendor.id, message).catch(() => {})
     console.log(`news: ${vendor.id} added=${added} error=markNewsFetched failed: ${message}`)
-    return { added, error: message }
+    return { added, error: message, retryable: true }
   }
 
   console.log(`news: ${vendor.id} added=${added} error=null`)
@@ -217,27 +226,36 @@ export type FetchAllVendorNewsResult = {
   vendorName: string
   added: number
   error: string | null
+  /** The failure may pass by itself: the daily job fetches this vendor once more */
+  retryable?: true
 }
 
 /**
  * Fetches every vendor that has newsUrl set, in order. The failure of 1 vendor (including
  * the case where fetchVendorNews throws an unexpected exception) does not stop the fetch for
- * the other vendors.
+ * the other vendors. With `only`, just the vendors with those ids (the second try of the daily job).
  */
 export async function fetchAllVendorNews(
   db: Db,
   fetchImpl: typeof fetch = fetch,
+  only?: ReadonlySet<string>,
 ): Promise<FetchAllVendorNewsResult[]> {
-  const sources = await listNewsSources(db)
+  const sources = (await listNewsSources(db)).filter((v) => !only || only.has(v.id))
   const results: FetchAllVendorNewsResult[] = []
   for (const vendor of sources) {
     try {
-      const { added, error } = await fetchVendorNews(db, vendor, fetchImpl)
-      results.push({ vendorId: vendor.id, vendorName: vendor.name, added, error })
+      const outcome = await fetchVendorNews(db, vendor, fetchImpl)
+      results.push({ vendorId: vendor.id, vendorName: vendor.name, ...outcome })
     } catch (e) {
       const message = errorMessage(e)
       console.log(`news: ${vendor.id} added=0 error=${message}`)
-      results.push({ vendorId: vendor.id, vendorName: vendor.name, added: 0, error: message })
+      results.push({
+        vendorId: vendor.id,
+        vendorName: vendor.name,
+        added: 0,
+        error: message,
+        retryable: true,
+      })
     }
   }
   return results

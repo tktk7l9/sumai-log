@@ -7,9 +7,9 @@
  * directly at the entry of that package, but adding Cron (`scheduled`) requires an entry file
  * of our own.
  *
- * `scheduled` fetches the vendor news every morning at 6 (JST. triggers = "0 21 * * *" in
- * cloudflare.config.ts) as design.md §1 says, then the new channel videos. It does not pass through
- * authentication, but it accepts no external input (only the D1 of env).
+ * `scheduled` runs src/server/dailyJob.ts every morning at 6 (JST. triggers = "0 21 * * *" in
+ * cloudflare.config.ts): the vendor news as design.md §1 says, then the new channel videos. It does
+ * not pass through authentication, but it accepts no external input (only the D1 of env).
  */
 import {
   createStartHandler,
@@ -23,10 +23,8 @@ import * as schema from './db/schema'
 import { parseAllowlist } from './lib/access'
 import { renderErrorLines } from './lib/errorLog'
 import { applyScriptNonce } from './lib/scriptNonce'
-import { refreshChannelVideos } from './server/channelVideosFetcher'
+import { runDailyJob } from './server/dailyJob'
 import { handleInboundMail } from './server/mailHandler'
-import { fetchAllVendorNews } from './server/newsFetcher'
-import { cleanupInboundMails } from './server/repository/mails'
 
 /**
  * The default stream handler, with one addition: a loader that failed during the server render
@@ -61,66 +59,6 @@ const workerFetch: ExportedHandlerFetchHandler<Env> = async (request) =>
   applyScriptNonce(await entry.fetch(request))
 
 /**
- * Called inside `ctx.waitUntil`. fetchAllVendorNews itself swallows the failure of 1 vendor,
- * but even in an unexpected case such as the DB connection itself failing, no exception is
- * thrown out of `scheduled` (nobody would catch it, and 1 more log line is enough).
- */
-async function runScheduledNewsFetch(env: Env): Promise<void> {
-  try {
-    const db = drizzle(env.DB, { schema })
-    const results = await fetchAllVendorNews(db)
-    const added = results.reduce((sum, r) => sum + r.added, 0)
-    const errors = results.filter((r) => r.error !== null).length
-    console.log(
-      `news: scheduled fetch done vendors=${results.length} added=${added} errors=${errors}`,
-    )
-  } catch (e) {
-    console.log(`news: scheduled fetch failed error=${e instanceof Error ? e.message : String(e)}`)
-  }
-}
-
-/**
- * New videos of the vendors' channels (YouTube Data API). Skipped without the secret
- * YOUTUBE_API_KEY; one channel failing is a log line, the others still run.
- */
-async function runChannelVideosRefresh(env: Env): Promise<void> {
-  if (!env.YOUTUBE_API_KEY) {
-    console.log('channel-videos: skipped, no YOUTUBE_API_KEY')
-    return
-  }
-  try {
-    const db = drizzle(env.DB, { schema })
-    const { channels, linked } = await refreshChannelVideos(db, env.YOUTUBE_API_KEY)
-    const added = channels.reduce((sum, c) => sum + c.added, 0)
-    const failed = channels.filter((c) => c.error !== null)
-    console.log(
-      `channel-videos: refreshed channels=${channels.length} added=${added} linked=${linked} errors=${failed.length}` +
-        failed.map((c) => ` [${c.error}]`).join(''),
-    )
-  } catch (e) {
-    console.log(
-      `channel-videos: refresh failed error=${e instanceof Error ? e.message : String(e)}`,
-    )
-  }
-}
-
-/**
- * Cleanup of the inbound log (design 2026-09-19 §4): rejected and system rows are deleted after
- * 30 days. Imported and unassigned rows are kept
- */
-const INBOUND_RETENTION_DAYS = 30
-async function runInboundCleanup(env: Env): Promise<void> {
-  try {
-    const db = drizzle(env.DB, { schema })
-    const cutoff = new Date(Date.now() - INBOUND_RETENTION_DAYS * 86400000).toISOString()
-    const removed = await cleanupInboundMails(db, cutoff)
-    console.log(`mail: cleanup removed=${removed}`)
-  } catch (e) {
-    console.log(`mail: cleanup failed error=${e instanceof Error ? e.message : String(e)}`)
-  }
-}
-
-/**
  * Mail delivered to the forwarding address (secret MAIL_INBOX_ADDRESS) (Email Routing -> this
  * Worker). Design 2026-09-19 §3.
  * Exceptions are caught and turned into 1 log line (throwing causes a resend or bounce on the
@@ -150,12 +88,8 @@ async function onEmail(message: ForwardableEmailMessage, env: Env): Promise<void
 
 export default {
   fetch: workerFetch,
-  scheduled: async (_controller: ScheduledController, env: Env, ctx: ExecutionContext) => {
-    ctx.waitUntil(
-      runScheduledNewsFetch(env)
-        .then(() => runInboundCleanup(env))
-        .then(() => runChannelVideosRefresh(env)),
-    )
-  },
+  // Awaited, not ctx.waitUntil: the runtime waits up to 15 minutes for the handler itself, while
+  // waitUntil is documented as 30 seconds past the end of an invocation
+  scheduled: (_controller: ScheduledController, env: Env) => runDailyJob(env),
   email: onEmail,
 } satisfies ExportedHandler<Env>
