@@ -41,3 +41,51 @@ describe('cloudflare.config.ts', () => {
     expect(names.filter((n) => env[n]?.type !== 'secret')).toEqual([])
   })
 })
+
+/** wrangler.jsonc: comments and trailing commas removed (a `//` inside a string, as in a URL, stays) */
+function readWranglerConfig() {
+  const text = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8')
+  return JSON.parse(
+    text
+      .replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '$1')
+      .replace(/,(\s*[}\]])/g, '$1'),
+  ) as {
+    name: string
+    main: string
+    compatibility_date: string
+    compatibility_flags: string[]
+    vars: Record<string, string>
+    d1_databases: { binding: string; database_name: string; database_id: string }[]
+    r2_buckets?: { binding: string; bucket_name: string }[]
+  }
+}
+
+describe('wrangler.jsonc (D1 migrations and the tests on real D1)', () => {
+  it('describes the same Worker as cloudflare.config.ts, which is what gets deployed', () => {
+    const wrangler = readWranglerConfig()
+    const { worker } = config({ mode: 'production', isPreview: false })
+    expect({
+      name: worker.name,
+      main: worker.entrypoint,
+      date: worker.compatibilityDate,
+      flags: worker.compatibilityFlags,
+    }).toEqual({
+      name: wrangler.name,
+      main: wrangler.main,
+      date: wrangler.compatibility_date,
+      flags: wrangler.compatibility_flags,
+    })
+
+    const fromWrangler: Record<string, unknown> = {}
+    for (const [name, value] of Object.entries(wrangler.vars)) {
+      fromWrangler[name] = { type: 'text', value }
+    }
+    for (const db of wrangler.d1_databases) {
+      fromWrangler[db.binding] = { type: 'd1', name: db.database_name, id: db.database_id }
+    }
+    for (const bucket of wrangler.r2_buckets ?? []) {
+      fromWrangler[bucket.binding] = { type: 'r2', name: bucket.bucket_name }
+    }
+    expect(worker.env).toEqual(fromWrangler)
+  })
+})

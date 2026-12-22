@@ -41,7 +41,7 @@ A record app for a housing search, used only by one married couple. **The reposi
    into the 200 HTML of the SSR fallback, and the upload fails silently (confirmed on a real
    device).
 4. **Secrets live only in `.dev.vars` (local) and `wrangler secret` (production).** Do not write
-   e-mails into `vars` of `wrangler.jsonc`. For Keyway use
+   e-mails into `cloudflare.config.ts` or `vars` of `wrangler.jsonc`. For Keyway use
    `keyway pull -e development -f .dev.vars -y` (`keyway run` does not work with wrangler).
 5. **`src/lib/` contains pure functions only.** It is the target of the 100% coverage gate.
 
@@ -354,12 +354,12 @@ A record app for a housing search, used only by one married couple. **The reposi
   `scripts/lib/dump.mjs` regroups it: tables, then rows parents first under
   `PRAGMA defer_foreign_keys`, then indexes. Production restores are run by the owner with the
   same files and `--remote`
-- `src/server.ts` is the Worker's own entry (`main` in `wrangler.jsonc` points here. It is not a
-  configuration where `main` points directly at the TanStack Start default
+- `src/server.ts` is the Worker's own entry (`entrypoint` in `cloudflare.config.ts` points here. It is not a
+  configuration where the entry points directly at the TanStack Start default
   `@tanstack/react-start/server-entry`). The result of
   `createServerEntry({ fetch: createStartHandler(defaultStreamHandler) })` is spread, `fetch` is
   used as it is, and only `scheduled` is added, which calls `fetchAllVendorNews`, the inbound
-  cleanup and `refreshChannelVideos` from Cron (`triggers.crons` in `wrangler.jsonc` = `"0 21 * * *"` = 06:00 JST). `scheduled` runs inside
+  cleanup and `refreshChannelVideos` from Cron (`triggers` in `cloudflare.config.ts` = `"0 21 * * *"` = 06:00 JST). `scheduled` runs inside
   `ctx.waitUntil`, and an exception that could not be caught inside it is not thrown to the
   outside either (nobody would catch it even if thrown)
 - Script policy (CSP), report-only from 2026-10-14 and enforced since 2026-10-19:
@@ -392,11 +392,14 @@ A record app for a housing search, used only by one married couple. **The reposi
   (`dangerouslySetInnerHTML`, `innerHTML`, `srcdoc`, `document.write`, …) anywhere in `src/`
   (its allowlist is empty) and on a `<script>` writer outside `SCRIPT_ALLOWED` (the two constant
   scripts of `__root.tsx`); imported mail bodies stay text (`src/routes/news.ui.test.tsx`)
-- `routes` in `wrangler.jsonc` (the custom domain `sumai-log.app`) reflects, on the configuration
+- **`cloudflare.config.ts` is what `npm run dev`, `npm run build` and `cf deploy` read.** `wrangler.jsonc`
+  is only for the wrangler CLI (D1 migrations) and the tests on real D1, so a change to a binding, a var or
+  the compatibility date goes into both files (`src/cloudflareConfig.test.ts` compares them)
+- `domains` in `cloudflare.config.ts` (the custom domain `sumai-log.app`) reflects, on the configuration
   file side as well, the entity that the owner attached in the dashboard (the operation in the
   dashboard comes first, and the configuration file follows afterwards to align the source of
-  truth). When any of `main`, `triggers` or `routes` is changed, check in
-  `dist/server/wrangler.json` after `npm run build` that it is reflected
+  truth). When any of `entrypoint`, `triggers` or `domains` is changed, check in
+  `.cloudflare/output/v1/workers/default/worker.config.json` after `npm run build` that it is reflected
 - One-off writes to the production D1 (initial data load, setting a vendor's representative name
   or news URL, etc.) are not executed from Claude (production writes do not go through). Prepare
   the SQL file in `seed.local/out/` (gitignored. Do not commit it), and the owner executes it with
@@ -461,7 +464,7 @@ npm run cf-typegen   # when bindings or vars were added
 ```
 
 Production gets the migration from the deploy of `main` (Workers Builds runs
-`wrangler d1 migrations apply sumai-log --remote` before `wrangler deploy`, README §8), so a PR
+`wrangler d1 migrations apply sumai-log --remote` before `cf deploy`, README §8), so a PR
 does not need to ask the owner to run it by hand.
 
 ## Language
