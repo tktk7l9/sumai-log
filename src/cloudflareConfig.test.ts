@@ -25,6 +25,12 @@ describe('cloudflare.config.ts', () => {
     expect(env).not.toHaveProperty('DEV_IDENTITY_EMAIL')
   })
 
+  it('has no preview hostname, which Cloudflare Access would not cover', () => {
+    for (const isPreview of [false, true]) {
+      expect(config({ mode: 'production', isPreview }).worker.previewUrls).toBe(false)
+    }
+  })
+
   it('takes the local values from .dev.vars only, never from the config', () => {
     const env = envOf('development')
     const fromFile = { type: 'secret' }
@@ -54,6 +60,7 @@ function readWranglerConfig() {
     main: string
     compatibility_date: string
     compatibility_flags: string[]
+    preview_urls?: boolean
     vars: Record<string, string>
     d1_databases: { binding: string; database_name: string; database_id: string }[]
     r2_buckets?: { binding: string; bucket_name: string }[]
@@ -69,11 +76,13 @@ describe('wrangler.jsonc (D1 migrations and the tests on real D1)', () => {
       main: worker.entrypoint,
       date: worker.compatibilityDate,
       flags: worker.compatibilityFlags,
+      previewUrls: worker.previewUrls,
     }).toEqual({
       name: wrangler.name,
       main: wrangler.main,
       date: wrangler.compatibility_date,
       flags: wrangler.compatibility_flags,
+      previewUrls: wrangler.preview_urls,
     })
 
     const fromWrangler: Record<string, unknown> = {}

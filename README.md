@@ -446,6 +446,8 @@ Workers & Pages → `sumai-log` → Settings → Build → Connect to GitHub:
   止まるので、本番だけスキーマが古いまま新しいコードが動くことはない）
 - Non-production branch deploy command: `npx cf previews deploy`（**ここに `cf deploy` を入れない**。
   PR ごとに本番へ出てしまう。マイグレーションも当てない）
+- プレビュー URL は無効（`cloudflare.config.ts` の `previewUrls: false`）。PR のビルドは「ビルドできるか」の
+  確認だけに使う
 
 接続後、空コミットを `main` に push して自動デプロイが動くことを確認する:
 
