@@ -358,10 +358,14 @@ A record app for a housing search, used only by one married couple. **The reposi
   configuration where the entry points directly at the TanStack Start default
   `@tanstack/react-start/server-entry`). The result of
   `createServerEntry({ fetch: createStartHandler(defaultStreamHandler) })` is spread, `fetch` is
-  used as it is, and only `scheduled` is added, which calls `fetchAllVendorNews`, the inbound
-  cleanup and `refreshChannelVideos` from Cron (`triggers` in `cloudflare.config.ts` = `"0 21 * * *"` = 06:00 JST). `scheduled` runs inside
-  `ctx.waitUntil`, and an exception that could not be caught inside it is not thrown to the
-  outside either (nobody would catch it even if thrown)
+  used as it is, and only `scheduled` is added, which runs `runDailyJob`
+  (`src/server/dailyJob.ts`) from Cron (`triggers` in `cloudflare.config.ts` = `"0 21 * * *"` = 06:00 JST):
+  `fetchAllVendorNews`, the inbound cleanup, `refreshChannelVideos`, and 5 minutes later one more
+  try for the vendors and channels that failed with `retryable` (timeout, connection, 408 / 429 /
+  5xx, D1; not a 404, a quota 403 or a page nothing could be read from). The second try stays in
+  the same invocation, because the 5 Cron Triggers of the free plan are all in use across the
+  account, and comes last with a count of the external requests (50 per invocation), so it never
+  costs the first pass anything. No exception leaves the job (nobody would catch it)
 - Script policy (CSP), report-only from 2026-10-14 and enforced since 2026-10-19:
   `src/lib/scriptNonce.ts`, applied to every response by `workerFetch` in `src/server.ts` (the
   dev server runs it too). The enforced CSP (`SECURITY_HEADERS` in
