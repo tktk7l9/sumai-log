@@ -118,7 +118,7 @@ npm run dev                      # http://localhost:3000
 ```
 
 ローカルには Cloudflare Access が無いため、`.dev.vars` の `ENVIRONMENT=development` と
-`DEV_IDENTITY_EMAIL` で認証を代替する。`wrangler.jsonc` の既定は `production` なので、
+`DEV_IDENTITY_EMAIL` で認証を代替する。`cloudflare.config.ts` の本番用の値は `production` なので、
 設定漏れがあっても本番でこの開発用経路が有効になることはない。
 
 ## よく使うコマンド
@@ -155,7 +155,7 @@ curl -X POST 'http://localhost:8787/cdn-cgi/handler/email?from=owner@example.com
 ## 本番
 
 デプロイ先: `https://sumai-log.saitotakuya0719.workers.dev`（Cloudflare Access の背後）。
-カスタムドメイン `https://sumai-log.app`（`wrangler.jsonc` の `routes`）からも同じ内容が
+カスタムドメイン `https://sumai-log.app`（`cloudflare.config.ts` の `domains`）からも同じ内容が
 開く。どちらも Access アプリの対象で、セッションはホスト名ごとに別（手順は「所有者の作業」
 を参照）。Worker は Access 設定（`ACCESS_TEAM_DOMAIN` / `ACCESS_POLICY_AUD`）か allowlist secret が
 欠けていると **必ず 403 を返す**（fail-closed）。以下は初回構築の手順（実施済み）と、
@@ -171,7 +171,7 @@ npx wrangler whoami       # account id を確認
 ### 1. D1 と R2
 
 ```bash
-npx wrangler d1 create sumai-log            # 出力の database_id を wrangler.jsonc に貼る
+npx wrangler d1 create sumai-log            # 出力の database_id を cloudflare.config.ts と wrangler.jsonc の両方に貼る
 npx wrangler r2 bucket create sumai-log-photos
 npm run db:migrate:remote                   # drizzle/migrations の全件を本番 D1 に適用
 ```
@@ -207,8 +207,8 @@ Zero Trust → Access → Applications → Add → Self-hosted:
 - Application domain: `sumai-log.saitotakuya0719.workers.dev`
 - Identity providers: 既設の Google だけを選ぶ（Auto-redirect to identity を有効化）
 - Policy: Allow / Include → Emails → 利用者のアドレス（オーナーとパートナーの 2 人）
-- 作成後の Overview で **Application Audience (AUD) Tag** をコピーし、`wrangler.jsonc` の
-  `ACCESS_TEAM_DOMAIN` / `ACCESS_POLICY_AUD` に反映する（どちらも非秘密＝コミットしてよい）
+- 作成後の Overview で **Application Audience (AUD) Tag** をコピーし、`cloudflare.config.ts` と
+  `wrangler.jsonc` の `ACCESS_TEAM_DOMAIN` / `ACCESS_POLICY_AUD` に反映する（どちらも非秘密＝コミットしてよい）
 
 ### 3b. Google マップ（地図タブ）
 

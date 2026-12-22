@@ -47,7 +47,7 @@ function readConfig() {
  * Production: verifies the Cf-Access-Jwt-Assertion attached by Cloudflare Access.
  * Local: requests do not pass through Access, so DEV_IDENTITY_EMAIL substitutes for it.
  *   Only when ENVIRONMENT is development / test (set explicitly in .dev.vars).
- *   The default in wrangler.jsonc is production, so a missing setting automatically falls to
+ *   The deployed value in cloudflare.config.ts is production, and a missing one also falls to
  *   the deny side.
  */
 export async function authenticateRequest(request: Request): Promise<AuthResult> {

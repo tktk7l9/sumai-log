@@ -1,14 +1,14 @@
 /**
- * The Worker entry. `main` in wrangler.jsonc points here.
+ * The Worker entry. `entrypoint` in cloudflare.config.ts points here.
  *
  * `fetch` uses the default TanStack Start handler as is (the same thing the default export of
  * `@tanstack/react-start/server-entry` builds internally: `createServerEntry({ fetch:
- * createStartHandler(defaultStreamHandler) })`. Previously `main` in wrangler.jsonc pointed
+ * createStartHandler(defaultStreamHandler) })`. Previously the configuration pointed
  * directly at the entry of that package, but adding Cron (`scheduled`) requires an entry file
  * of our own.
  *
- * `scheduled` fetches the vendor news every morning at 6 (JST. triggers.crons =
- * "0 21 * * *" in wrangler.jsonc) as design.md §1 says, then the new channel videos. It does not pass through
+ * `scheduled` fetches the vendor news every morning at 6 (JST. triggers = "0 21 * * *" in
+ * cloudflare.config.ts) as design.md §1 says, then the new channel videos. It does not pass through
  * authentication, but it accepts no external input (only the D1 of env).
  */
 import {
