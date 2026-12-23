@@ -289,6 +289,19 @@ a:focus-visible {
 }
 
 /*
+ * "他 n 件" under a day with more events than the month view shows. Mantine gives the button a fixed 22px height
+ * at the body font size, so in a phone-width column (about 43px) the label wrapped and its second line covered the
+ * next week's day number. Keep it on one line, and make it at least 24px high, clear of the 22px event above it, so that
+ * both are easy to press (WCAG 2.5.8).
+ */
+.mantine-MoreEvents-moreEventsButton {
+  white-space: nowrap;
+  font-size: calc(0.6875rem * var(--mantine-scale));
+  margin-top: 2px;
+  min-height: 1.5rem;
+}
+
+/*
  * Today in the month grid: the day calendar.tsx marks with aria-current="date" from the
  * server's Japanese date, painted as Mantine paints its own `data-today` (which is switched
  * off there: it follows the clock of the renderer, UTC on the Worker).
