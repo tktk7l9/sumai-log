@@ -297,7 +297,7 @@ a:focus-visible {
 .mantine-MoreEvents-moreEventsButton {
   white-space: nowrap;
   font-size: calc(0.6875rem * var(--mantine-scale));
-  margin-top: 2px;
+  margin-top: 3px;
   min-height: 1.5rem;
 }
 
