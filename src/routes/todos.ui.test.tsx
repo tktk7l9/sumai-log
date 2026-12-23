@@ -56,6 +56,13 @@ describe('todos route', () => {
     stub(getMembers, { members: MEMBERS })
   })
 
+  it('reads the list, the due date and the assignee as part of the edit button', async () => {
+    await renderRoute('/todos')
+    const row = await screen.findByRole('button', { name: /^銀行のパスキー を編集/ })
+    expect(row).toHaveAccessibleName(/アカウント/)
+    expect(row).toHaveAccessibleName(/期限 .*過ぎ/)
+  })
+
   it('groups by urgency, shows the countdown and who, and folds the finished ones', async () => {
     await renderRoute('/todos')
     expect(await screen.findByRole('heading', { level: 1, name: 'やること' })).toBeInTheDocument()
@@ -176,7 +183,7 @@ describe('todos route', () => {
     async function editUntilConflict() {
       const rendered = await renderRoute('/todos')
       const { user } = rendered
-      await user.click(await screen.findByRole('button', { name: '鍵の受け取り を編集' }))
+      await user.click(await screen.findByRole('button', { name: /^鍵の受け取り を編集/ }))
       const dialog = await screen.findByRole('dialog', { name: 'やることを編集' })
       await user.type(within(dialog).getByRole('textbox', { name: 'メモ' }), '管理会社に電話')
       // The partner's save lands while the form is open
@@ -184,7 +191,7 @@ describe('todos route', () => {
       await user.click(within(dialog).getByRole('button', { name: '保存' }))
       expect(await screen.findByText(/相手が先にこの内容を保存していた/)).toBeInTheDocument()
       // The list behind the form now shows the partner's content
-      await screen.findByRole('button', { name: '鍵の受け取りと立会い を編集', hidden: true })
+      await screen.findByRole('button', { name: /^鍵の受け取りと立会い を編集/, hidden: true })
       return { ...rendered, dialog }
     }
 
@@ -207,13 +214,13 @@ describe('todos route', () => {
 
     it('still refuses to overwrite when the list was reloaded behind the open form', async () => {
       const { user, router } = await renderRoute('/todos')
-      await user.click(await screen.findByRole('button', { name: '鍵の受け取り を編集' }))
+      await user.click(await screen.findByRole('button', { name: /^鍵の受け取り を編集/ }))
       const dialog = await screen.findByRole('dialog', { name: 'やることを編集' })
       await user.type(within(dialog).getByRole('textbox', { name: 'メモ' }), '管理会社に電話')
       current = { ...KEYS, title: '鍵の受け取りと立会い', updatedAt: NEWER }
       // e.g. the undo window of a delete ends and the page reloads its data
       await act(() => router.invalidate())
-      await screen.findByRole('button', { name: '鍵の受け取りと立会い を編集', hidden: true })
+      await screen.findByRole('button', { name: /^鍵の受け取りと立会い を編集/, hidden: true })
       await user.click(within(dialog).getByRole('button', { name: '保存' }))
       // The form never showed the partner's content, so this save must not replace it silently
       expect(await screen.findByText(/相手が先にこの内容を保存していた/)).toBeInTheDocument()
@@ -228,7 +235,7 @@ describe('todos route', () => {
       await user.keyboard('{Escape}')
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
       clearNotifications()
-      await user.click(screen.getByRole('button', { name: '鍵の受け取りと立会い を編集' }))
+      await user.click(screen.getByRole('button', { name: /^鍵の受け取りと立会い を編集/ }))
       const reopened = await screen.findByRole('dialog', { name: 'やることを編集' })
       expect(await within(reopened).findByText('書きかけの下書きを戻しました')).toBeInTheDocument()
       expect(within(reopened).getByRole('textbox', { name: 'メモ' })).toHaveValue('管理会社に電話')

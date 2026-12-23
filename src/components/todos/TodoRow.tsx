@@ -1,4 +1,12 @@
-import { ActionIcon, Badge, Checkbox, Group, Text, UnstyledButton } from '@mantine/core'
+import {
+  ActionIcon,
+  Badge,
+  Checkbox,
+  Group,
+  Text,
+  UnstyledButton,
+  VisuallyHidden,
+} from '@mantine/core'
 import { ExternalLink } from 'lucide-react'
 
 import { TODO_LIST_LABEL } from '../../db/enums'
@@ -46,13 +54,11 @@ export function TodoRow({
           mt={2}
         />
       </label>
-      <UnstyledButton
-        onClick={onOpen}
-        className="todo-row-main"
-        aria-label={`${todo.title} を編集`}
-      >
+      {/* No aria-label: it would replace the text inside, and a screen reader would never read the
+          due date, the assignee and the note */}
+      <UnstyledButton onClick={onOpen} className="todo-row-main">
         <Text fw={500} td={done ? 'line-through' : undefined} c={done ? 'dimmed' : undefined}>
-          {todo.title}
+          {todo.title} <VisuallyHidden component="span">を編集</VisuallyHidden>
         </Text>
         <Group gap={6} mt={4} wrap="wrap">
           <Badge variant="light" color="gray" size="sm">
